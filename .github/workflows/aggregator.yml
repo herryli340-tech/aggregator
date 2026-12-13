@@ -1,5 +1,4 @@
 
-
 name: Update Clash Subscription
 
 on:
@@ -32,3 +31,4 @@ jobs:
           GIST_PAT: ${{ secrets.GIST_PAT }}
         run: |
           python subscribe/collect.py -t clash -n 32
+
