@@ -41,10 +41,7 @@ jobs:
       - name: Publish Clash YAML to subscription branch
         run: |
           test -s data/clash.yaml
-          cp data/clash.yaml /tmp/clash.yaml
-          git switch --orphan subscription
-          git rm -rf .
-          cp /tmp/clash.yaml ./clash.yaml
-          git add clash.yaml
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Publish latest Clash subscription"
-          git push --force origin subscription
+          BLOB=$(git hash-object -w data/clash.yaml)
+          TREE=$(printf "100644 blob %s\tclash.yaml\n" "$BLOB" | git mktree)
+          COMMIT=$(git commit-tree "$TREE" -m "Publish latest Clash subscription")
+          git push --force origin "$COMMIT:refs/heads/subscription"
