@@ -8,6 +8,9 @@ on:
   schedule:
     - cron: "17 */6 * * *"
 
+permissions:
+  contents: write
+
 jobs:
   update:
     runs-on: ubuntu-latest
@@ -34,3 +37,14 @@ jobs:
           GIST_PAT: ${{ secrets.GIST_PAT }}
         run: |
           python subscribe/collect.py -c -e -t clash -n 32 -p 1
+
+      - name: Publish Clash YAML to subscription branch
+        run: |
+          test -s data/clash.yaml
+          cp data/clash.yaml /tmp/clash.yaml
+          git switch --orphan subscription
+          git rm -rf .
+          cp /tmp/clash.yaml ./clash.yaml
+          git add clash.yaml
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Publish latest Clash subscription"
+          git push --force origin subscription
