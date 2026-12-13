@@ -33,4 +33,4 @@ jobs:
           GIST_LINK: ${{ secrets.GIST_LINK }}
           GIST_PAT: ${{ secrets.GIST_PAT }}
         run: |
-          python subscribe/collect.py -c -t clash -n 16 -p 1
+          python subscribe/collect.py -c -e -t clash -n 32 -p 1
