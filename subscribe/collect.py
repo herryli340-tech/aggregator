@@ -228,7 +228,7 @@ def aggregate(args: argparse.Namespace) -> None:
 
     if not tasks:
         logger.error("cannot found any valid config, exit")
-        sys.exit(0)
+        sys.exit(1)
 
     # 已有订阅已经做过过期检查，无需再测
     old_subscriptions = set()
@@ -245,7 +245,7 @@ def aggregate(args: argparse.Namespace) -> None:
 
     if len(proxies) == 0:
         logger.error("exit because cannot fetch any proxy node")
-        sys.exit(0)
+        sys.exit(1)
 
     nodes, workspace = [], os.path.join(PATH, "clash")
 
@@ -292,7 +292,7 @@ def aggregate(args: argparse.Namespace) -> None:
         nodes = [proxies[i] for i in range(len(proxies)) if masks[i]]
         if len(nodes) <= 0:
             logger.error(f"cannot fetch any proxy")
-            sys.exit(0)
+            sys.exit(1)
 
     subscriptions = set()
     for p in proxies:
