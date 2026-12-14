@@ -170,8 +170,39 @@ def check_alive_proxies(
 
     binpath = os.path.join(workspace, clash_bin)
     utils.chmod(binpath)
+    config_path = os.path.join(workspace, filename)
+    logger.info(f"validate clash config now, workspace: {workspace}, config: {filename}")
+    validation = subprocess.run(
+        [binpath, "-t", "-d", workspace, "-f", config_path],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    if validation.returncode != 0:
+        logger.warning(
+            f"clash rejected combined config, isolate invalid proxies now, group: {group}\tcount: {len(checks)}"
+        )
+        valid, invalid = [], []
+        for item in checks:
+            isolated = clash.generate_config(workspace, [item], "validate-one.yaml")
+            if not isolated:
+                invalid.append(item)
+                continue
+            result = subprocess.run(
+                [binpath, "-t", "-d", workspace, "-f", os.path.join(workspace, "validate-one.yaml")],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            (valid if result.returncode == 0 else invalid).append(item)
+        checks = valid
+        logger.info(f"clash config isolation finished, valid: {len(valid)}, invalid: {len(invalid)}")
+        if not checks:
+            return nochecks
+        clash.generate_config(workspace, checks, filename)
+
     logger.info(f"startup clash now, workspace: {workspace}, config: {filename}")
-    process = subprocess.Popen([binpath, "-d", workspace, "-f", os.path.join(workspace, filename)])
+    process = subprocess.Popen([binpath, "-d", workspace, "-f", config_path])
     logger.info(f"clash start success, begin check proxies, group: {group}\tcount: {len(checks)}")
     time.sleep(random.randint(5, 8))
     params = [
