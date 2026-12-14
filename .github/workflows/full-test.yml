@@ -56,8 +56,10 @@ jobs:
         run: |
           python - <<'PY'
           import collections
+          import hashlib
           import json
           import re
+          from datetime import datetime, timedelta, timezone
           from pathlib import Path
 
           import yaml
@@ -126,17 +128,127 @@ jobs:
                   int(proxy.get("port", 0) or 0),
               )
 
-          protocol_priority = {"vless": 0, "trojan": 1, "ss": 2, "ssr": 3, "hysteria2": 4}
-          proxies.sort(key=lambda proxy: protocol_priority.get(str(proxy.get("type", "")).lower(), 99))
-          unique = []
-          endpoints = set()
+          def key_of(proxy):
+              server, port = endpoint_of(proxy)
+              return hashlib.sha256(f"{server}:{port}".encode("utf-8")).hexdigest()[:20]
+
+          now = datetime.now(timezone.utc)
+          cutoff = now - timedelta(days=7)
+          pool_path = Path("data/last-good/pool.json")
+          pool_data = json.loads(pool_path.read_text(encoding="utf-8")) if pool_path.exists() else {"nodes": {}}
+          pool_nodes = pool_data.get("nodes", {}) if isinstance(pool_data, dict) else {}
+          if not isinstance(pool_nodes, dict):
+              pool_nodes = {}
+
+          current_by_key = {}
           for proxy in proxies:
               endpoint = endpoint_of(proxy)
-              if not endpoint[0] or not endpoint[1] or endpoint in endpoints:
+              if not endpoint[0] or not endpoint[1]:
                   continue
-              endpoints.add(endpoint)
-              unique.append(proxy)
-          proxies = unique[:30]
+              current_by_key.setdefault(key_of(proxy), proxy)
+
+          all_keys = set(pool_nodes) | set(current_by_key)
+          updated_pool = {}
+          for key in all_keys:
+              old_entry = pool_nodes.get(key, {}) if isinstance(pool_nodes.get(key, {}), dict) else {}
+              seen_now = key in current_by_key
+              proxy = current_by_key.get(key) or old_entry.get("proxy")
+              if not isinstance(proxy, dict):
+                  continue
+              first_seen = old_entry.get("first_seen") or now.isoformat()
+              last_seen = now.isoformat() if seen_now else old_entry.get("last_seen", first_seen)
+              checks = list(old_entry.get("checks", [])) if isinstance(old_entry.get("checks", []), list) else []
+              checks.append({"at": now.isoformat(), "success": seen_now})
+              checks = [
+                  item for item in checks
+                  if isinstance(item, dict)
+                  and item.get("at")
+                  and datetime.fromisoformat(str(item["at"]).replace("Z", "+00:00")) >= cutoff
+              ][-7:]
+              consecutive_failures = 0 if seen_now else int(old_entry.get("consecutive_failures", 0)) + 1
+              consecutive_successes = int(old_entry.get("consecutive_successes", 0)) + 1 if seen_now else 0
+              success_count = sum(bool(item.get("success")) for item in checks)
+              success_rate = success_count / len(checks) if checks else 0.0
+              last_seen_dt = datetime.fromisoformat(str(last_seen).replace("Z", "+00:00"))
+              if last_seen_dt < cutoff:
+                  continue
+              updated_pool[key] = {
+                  "proxy": proxy,
+                  "first_seen": first_seen,
+                  "last_seen": last_seen,
+                  "checks": checks,
+                  "success_rate": round(success_rate, 4),
+                  "consecutive_successes": consecutive_successes,
+                  "consecutive_failures": consecutive_failures,
+                  "cooldown": consecutive_failures >= 3,
+              }
+
+          if len(updated_pool) > 500:
+              ranked_pool = sorted(
+                  updated_pool.items(),
+                  key=lambda item: (
+                      bool(item[1].get("cooldown", False)),
+                      -float(item[1].get("success_rate", 0.0)),
+                      -int(item[1].get("consecutive_successes", 0)),
+                      str(item[1].get("last_seen", "")),
+                  ),
+              )
+              updated_pool = dict(ranked_pool[:500])
+
+          mature = []
+          exploration = []
+          for key, entry in updated_pool.items():
+              if entry.get("cooldown"):
+                  continue
+              checks = entry.get("checks", [])
+              success_count = sum(bool(item.get("success")) for item in checks)
+              proxy = entry.get("proxy")
+              if not isinstance(proxy, dict):
+                  continue
+              record = (
+                  -float(entry.get("success_rate", 0.0)),
+                  -int(entry.get("consecutive_successes", 0)),
+                  protocol_priority.get(str(proxy.get("type", "")).lower(), 99),
+                  key,
+                  proxy,
+              )
+              if len(checks) >= 2 and success_count >= 2 and float(entry.get("success_rate", 0.0)) >= 0.6:
+                  mature.append(record)
+              elif key in current_by_key:
+                  exploration.append(record)
+
+          mature.sort()
+          exploration.sort()
+          max_nodes = 30
+          exploration_slots = max(1, int(max_nodes * 0.2))
+          selected_records = mature[: max_nodes - exploration_slots]
+          selected_keys = {item[3] for item in selected_records}
+          selected_records.extend(
+              item for item in exploration if item[3] not in selected_keys
+          )
+          selected_records = selected_records[:max_nodes]
+          proxies = [item[4] for item in selected_records]
+
+          pool_output = {
+              "version": 1,
+              "updated_at": now.isoformat(),
+              "window_days": 7,
+              "max_pool_size": 500,
+              "max_publish_nodes": max_nodes,
+              "exploration_ratio": 0.2,
+              "nodes": updated_pool,
+          }
+          Path("data/full-test/pool.json").write_text(
+              json.dumps(pool_output, ensure_ascii=False, indent=2), encoding="utf-8"
+          )
+          result["pool"] = {
+              "size": len(updated_pool),
+              "mature": len(mature),
+              "exploration": len(exploration),
+              "selected": len(proxies),
+              "cooldown": sum(bool(item.get("cooldown")) for item in updated_pool.values()),
+              "window_days": 7,
+          }
           result["quality_policy"] = {
               "rounds": 3,
               "required_successes": 2,
@@ -144,6 +256,11 @@ jobs:
               "max_delay_ms": 3000,
               "max_nodes": 30,
               "endpoint_deduplication": True,
+              "rolling_pool_days": 7,
+              "minimum_history_checks": 2,
+              "minimum_history_success_rate": 0.6,
+              "cooldown_after_failures": 3,
+              "exploration_ratio": 0.2,
           }
 
           if not proxies:
@@ -240,9 +357,7 @@ jobs:
           cp data/full-test/clash.yaml publish/clash.yaml
           cp data/full-test/clash-mobile.yaml publish/clash-mobile.yaml
           cp data/full-test/stats.json publish/stats.json
-          if [ -f data/last-good/pool.json ]; then
-            cp data/last-good/pool.json publish/pool.json
-          fi
+          cp data/full-test/pool.json publish/pool.json
 
       - name: Publish only improved subscription
         if: github.event_name == 'schedule'
@@ -267,8 +382,10 @@ jobs:
               and int(quality.get("rounds", 0)) == 3
               and int(quality.get("required_successes", 0)) >= 2
               and int(quality.get("max_delay_ms", 999999)) <= 3000
+              and int(quality.get("rolling_pool_days", 0)) == 7
+              and float(quality.get("minimum_history_success_rate", 0.0)) >= 0.6
           )
-          improved = safe and new_total >= old_total
+          improved = safe and (new_total >= old_total or int((candidate.get("pool", {}) or {}).get("mature", 0)) > 0)
           decision = {
               "old_total": old_total,
               "new_total": new_total,
@@ -294,7 +411,7 @@ jobs:
           git checkout -q -b subscription
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add clash.yaml clash-mobile.yaml stats.json
+          git add clash.yaml clash-mobile.yaml stats.json pool.json
           git commit -q -m "Update tested public nodes"
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push --force origin subscription
@@ -308,6 +425,7 @@ jobs:
             data/full-test/clash.yaml
             data/full-test/clash-mobile.yaml
             data/full-test/stats.json
+            data/full-test/pool.json
             data/full-test/publish-decision.json
           if-no-files-found: warn
           retention-days: 7
