@@ -2,41 +2,119 @@ name: Update Clash Subscription
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "Run mode: refresh existing subscriptions or collect new ones"
+        required: true
+        default: refresh
+        type: choice
+        options:
+          - refresh
+          - collect
 
 permissions:
   contents: write
+
+concurrency:
+  group: clash-subscription-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TZ: Asia/Shanghai
+  GIST_LINK: ${{ secrets.GIST_LINK }}
+  GIST_PAT: ${{ secrets.GIST_PAT }}
+  CUSTOMIZE_LINK: ${{ secrets.CUSTOMIZE_LINK }}
+  ENABLE_SPECIAL_PROTOCOLS: ${{ vars.ENABLE_SPECIAL_PROTOCOLS }}
 
 jobs:
   update:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: main
           submodules: recursive
+          fetch-depth: 1
+
+      - name: Restore previous collection state
+        run: |
+          git fetch origin subscription:refs/remotes/origin/subscription || true
+          mkdir -p data
+          for file in subscribes.txt domains.txt valid-domains.txt; do
+            git show "origin/subscription:$file" > "data/$file" 2>/dev/null || rm -f "data/$file"
+          done
+          echo "Restored subscriptions: $(grep -cve '^$' data/subscribes.txt 2>/dev/null || true)"
+          echo "Restored domains: $(grep -cve '^$' data/domains.txt 2>/dev/null || true)"
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: pip
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Collect and publish Clash
-        env:
-          GIST_LINK: ${{ secrets.GIST_LINK }}
-          GIST_PAT: ${{ secrets.GIST_PAT }}
+      - name: Collect new subscriptions
+        if: ${{ inputs.mode == 'collect' }}
         run: |
-          python subscribe/collect.py -c -e -t clash -n 32 -p 1
+          python -u subscribe/collect.py \
+            --skip-captcha \
+            --easygoing \
+            --targets clash \
+            --num 32 \
+            --pages 1 \
+            --delay 3500
 
-      - name: Publish Clash YAML to subscription branch
+      - name: Refresh existing subscriptions
+        if: ${{ inputs.mode == 'refresh' }}
+        run: |
+          if [ ! -s data/subscribes.txt ]; then
+            echo "No saved subscriptions found; falling back to collect mode."
+            python -u subscribe/collect.py \
+              --skip-captcha \
+              --easygoing \
+              --targets clash \
+              --num 32 \
+              --pages 1 \
+              --delay 3500
+          else
+            python -u subscribe/collect.py \
+              --refresh \
+              --targets clash \
+              --num 32 \
+              --delay 3500
+          fi
+
+      - name: Validate output
         run: |
           test -s data/clash.yaml
-          BLOB=$(git hash-object -w data/clash.yaml)
-          TREE=$(printf "100644 blob %s\tclash.yaml\n" "$BLOB" | git mktree)
-          COMMIT=$(git commit-tree "$TREE" -m "Publish latest Clash subscription")
-          git push --force origin "$COMMIT:refs/heads/subscription"
+          grep -q '^proxies:' data/clash.yaml
+          echo "Clash YAML size: $(wc -c < data/clash.yaml) bytes"
+          echo "Saved subscriptions: $(grep -cve '^$' data/subscribes.txt 2>/dev/null || true)"
+
+      - name: Publish subscription branch
+        run: |
+          rm -rf publish
+          mkdir publish
+          cp data/clash.yaml publish/clash.yaml
+          for file in subscribes.txt domains.txt valid-domains.txt; do
+            if [ -s "data/$file" ]; then
+              cp "data/$file" "publish/$file"
+            fi
+          done
+
+          cd publish
+          git init -q
+          git checkout -q -b subscription
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "Update Clash subscription (${{ inputs.mode }})"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git push --force origin subscription
