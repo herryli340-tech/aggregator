@@ -17,26 +17,42 @@
       "max_rate": 100
     },
     "telegram": {
-      "enable": false,
-      "pages": 1,
-      "exclude": "",
-      "channels": {}
+      "enable": true,
+      "pages": 3,
+      "exclude": "广告|付费|推广|spam|premium",
+      "channels": {
+        "v2raydailyupdate": {
+          "include": "subscribe|订阅|vmess|vless|trojan|ss://|hysteria|tuic",
+          "exclude": "广告|付费|推广|spam|premium",
+          "push_to": ["full-test"]
+        },
+        "proxystore11": {
+          "include": "subscribe|订阅|vmess|vless|trojan|ss://|hysteria|tuic",
+          "exclude": "广告|付费|推广|spam|premium",
+          "push_to": ["full-test"]
+        },
+        "V2rayCollectorDonate": {
+          "include": "subscribe|订阅|vmess|vless|trojan|ss://|hysteria|tuic",
+          "exclude": "广告|付费|推广|spam|premium",
+          "push_to": ["full-test"]
+        }
+      }
     },
     "google": {
-      "enable": false,
-      "exclude": "",
-      "limit": 100,
-      "days": 7,
-      "exclude_sites": [],
-      "push_to": []
+      "enable": true,
+      "exclude": "example|localhost|127\\.0\\.0\\.1",
+      "limit": 300,
+      "days": 14,
+      "exclude_sites": ["github.com/herryli340-tech/aggregator"],
+      "push_to": ["full-test"]
     },
     "yandex": {
-      "enable": false,
-      "exclude": "",
-      "days": 3,
-      "pages": 5,
-      "exclude_sites": [],
-      "push_to": []
+      "enable": true,
+      "exclude": "example|localhost|127\\.0\\.0\\.1",
+      "days": 14,
+      "pages": 8,
+      "exclude_sites": ["github.com/herryli340-tech/aggregator"],
+      "push_to": ["full-test"]
     },
     "github": {
       "enable": true,
@@ -48,8 +64,23 @@
       ]
     },
     "twitter": {
-      "enable": false,
-      "users": {}
+      "enable": true,
+      "users": {
+        "V2rayCollector": {
+          "enable": true,
+          "tweets": 50,
+          "include": "subscribe|订阅|vmess|vless|trojan|ss://|hysteria|tuic",
+          "exclude": "广告|付费|推广|spam|premium",
+          "push_to": ["full-test"]
+        },
+        "freev2raynode": {
+          "enable": true,
+          "tweets": 50,
+          "include": "subscribe|订阅|vmess|vless|trojan|ss://|hysteria|tuic",
+          "exclude": "广告|付费|推广|spam|premium",
+          "push_to": ["full-test"]
+        }
+      }
     },
     "repositories": [
       {
