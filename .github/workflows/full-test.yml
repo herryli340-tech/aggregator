@@ -2,6 +2,8 @@ name: Full Mode Test
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * *"
 
 permissions:
   contents: write
@@ -45,8 +47,8 @@ jobs:
           python -u subscribe/process.py \
             --server subscribe/examples/config.full-test.json \
             --overwrite \
-            --num 32 \
-            --timeout 5000 \
+            --num 48 \
+            --timeout 7000 \
             --url https://www.gstatic.com/generate_204
 
       - name: Build statistics
@@ -68,7 +70,15 @@ jobs:
               "protocols": {},
               "regions": {},
               "hong_kong_excluded": 0,
+              "special_protocols_excluded": 0,
               "fallback_used": False,
+              "sources": [
+                  "github-code-search",
+                  "Barabama/FreeNodes",
+                  "0xRadikal/Free-v2ray-Configs",
+                  "Au1rxx/free-vpn-subscriptions",
+                  "sunmiao4458/free-proxy-airport",
+              ],
           }
 
           patterns = [
@@ -102,14 +112,25 @@ jobs:
               proxies = data.get("proxies", []) or []
           result["total_before_region_filter"] = len(proxies)
           result["hong_kong_excluded"] = sum(region_of(proxy) == "中国香港" for proxy in proxies)
-          proxies = [proxy for proxy in proxies if region_of(proxy) != "中国香港"]
+          result["special_protocols_excluded"] = sum(
+              str(proxy.get("type", "")).lower() in {"anytls", "mieru"} for proxy in proxies
+          )
+          proxies = [
+              proxy for proxy in proxies
+              if region_of(proxy) != "中国香港"
+              and str(proxy.get("type", "")).lower() not in {"anytls", "mieru"}
+          ]
 
           if not proxies:
               fallback = Path("data/last-good/clash.yaml")
               if fallback.exists():
                   data = yaml.safe_load(fallback.read_text(encoding="utf-8")) or {}
                   proxies = data.get("proxies", []) or []
-                  proxies = [proxy for proxy in proxies if region_of(proxy) != "中国香港"]
+                  proxies = [
+                      proxy for proxy in proxies
+                      if region_of(proxy) != "中国香港"
+                      and str(proxy.get("type", "")).lower() not in {"anytls", "mieru"}
+                  ]
                   result["fallback_used"] = bool(proxies)
 
           if not proxies:
@@ -198,6 +219,50 @@ jobs:
             cp data/last-good/pool.json publish/pool.json
           fi
 
+      - name: Publish only improved subscription
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          current = Path("data/last-good/stats.json")
+          candidate = json.loads(Path("data/full-test/stats.json").read_text(encoding="utf-8"))
+          old = json.loads(current.read_text(encoding="utf-8")) if current.exists() else {}
+          old_total = int(old.get("total", 0))
+          new_total = int(candidate.get("total", 0))
+          safe = (
+              new_total > 0
+              and int(candidate.get("hong_kong_excluded", 0)) >= 0
+              and not bool(candidate.get("fallback_used", False))
+          )
+          improved = new_total > old_total
+          decision = {"old_total": old_total, "new_total": new_total, "safe": safe, "improved": improved}
+          Path("data/full-test/publish-decision.json").write_text(
+              json.dumps(decision, ensure_ascii=False, indent=2), encoding="utf-8"
+          )
+          print(json.dumps(decision, ensure_ascii=False))
+          if safe and improved:
+              Path("data/full-test/SHOULD_PUBLISH").write_text("yes", encoding="utf-8")
+          PY
+
+          if [ ! -f data/full-test/SHOULD_PUBLISH ]; then
+            echo "Candidate is not a non-empty improvement; keeping last-good subscription."
+            exit 0
+          fi
+
+          cd publish
+          git init -q
+          git checkout -q -b subscription
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add clash.yaml clash-mobile.yaml stats.json
+          git commit -q -m "Update tested public nodes"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin subscription
+
       - name: Upload test result
         if: always()
         uses: actions/upload-artifact@v4
@@ -207,5 +272,6 @@ jobs:
             data/full-test/clash.yaml
             data/full-test/clash-mobile.yaml
             data/full-test/stats.json
+            data/full-test/publish-decision.json
           if-no-files-found: warn
           retention-days: 7
