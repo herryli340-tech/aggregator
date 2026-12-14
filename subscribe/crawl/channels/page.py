@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import re
 from copy import deepcopy
 
 import utils
@@ -68,6 +70,17 @@ class PageChannel(Channel[list[PageJob]]):
         content = utils.http_get(url=target, headers=headers)
         if not content:
             return ChannelResult()
+        original = content
+        compact = re.sub(r"\s+", "", content)
+        if compact and re.fullmatch(r"[A-Za-z0-9+/=_-]+", compact) and len(compact) >= 80:
+            try:
+                padded = compact + "=" * ((4 - len(compact) % 4) % 4)
+                decoded = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8", errors="ignore")
+                if re.search(r"(?:vmess|trojan|ss|ssr|hysteria2|vless|hysteria|tuic|anytls)://", decoded, flags=re.I):
+                    content = decoded
+                    logger.info(f"[PageCrawl] decoded base64 subscription, url: {target}\tchars: {len(decoded)}")
+            except Exception:
+                content = original
         return extract_subscribes(
             content=content,
             push_to=self.push_to,

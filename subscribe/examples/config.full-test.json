@@ -134,6 +134,62 @@
           "ignore_default_exclude": false,
           "max_rate": 100
         }
+      },
+      {
+        "enable": true,
+        "url": "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
+        "include": "",
+        "exclude": "",
+        "push_to": ["full-test"],
+        "skip_cache": true,
+        "task": {
+          "push_to": ["full-test"],
+          "check_alive": true,
+          "ignore_default_exclude": false,
+          "max_rate": 100
+        }
+      },
+      {
+        "enable": true,
+        "url": "https://raw.githubusercontent.com/VPN-Subcription-Links/ClashX-V2Ray-TopFreeProxy/main/combine/v2raysub.txt",
+        "include": "",
+        "exclude": "",
+        "push_to": ["full-test"],
+        "skip_cache": true,
+        "task": {
+          "push_to": ["full-test"],
+          "check_alive": true,
+          "ignore_default_exclude": false,
+          "max_rate": 100
+        }
+      },
+      {
+        "enable": true,
+        "url": "https://raw.githubusercontent.com/VPN-Subcription-Links/ClashX-V2Ray-TopFreeProxy/main/combine/clashsub.txt",
+        "include": "",
+        "exclude": "",
+        "push_to": ["full-test"],
+        "skip_cache": true,
+        "task": {
+          "push_to": ["full-test"],
+          "check_alive": true,
+          "ignore_default_exclude": false,
+          "max_rate": 100
+        }
+      },
+      {
+        "enable": true,
+        "url": "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/v2ray-base64.txt",
+        "include": "",
+        "exclude": "",
+        "push_to": ["full-test"],
+        "skip_cache": true,
+        "task": {
+          "push_to": ["full-test"],
+          "check_alive": true,
+          "ignore_default_exclude": false,
+          "max_rate": 100
+        }
       }
     ],
     "scripts": []

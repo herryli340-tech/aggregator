@@ -55,6 +55,14 @@ def extract_subscribes(
         else:
             found = re.findall(f"{SUB_REGEX}|{EXTRA_REGEX}", content, flags=re.I)
 
+        if include_nodes:
+            try:
+                raw_links = re.findall(r"(?m)^\s*(https?://[^\s#<>\"']+)\s*$", content, flags=re.I)
+                if raw_links:
+                    found.extend(utils.trim(item) for item in raw_links)
+            except Exception:
+                logger.error("[ExtractError] failed to extract plain subscription links")
+
         try:
             parts = re.findall(
                 r"(?m)^#(?:\s+)?(?:!MANAGED-CONFIG|订阅链接)[^\n]*?(https?://[^\s\"'<>]+)",
