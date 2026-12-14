@@ -95,7 +95,7 @@
     "pages": [
       {
         "enable": true,
-        "url": "https://raw.githubusercontent.com/Barabama/FreeNodes/main/nodes/merged.yaml",
+        "url": "https://raw.githubusercontent.com/Barabama/FreeNodes/main/nodes/merged.txt",
         "include": "",
         "exclude": "",
         "push_to": ["full-test"],
@@ -109,7 +109,7 @@
       },
       {
         "enable": true,
-        "url": "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/fast/clash.yaml",
+        "url": "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/fast/configs.txt",
         "include": "",
         "exclude": "",
         "push_to": ["full-test"],
@@ -123,21 +123,7 @@
       },
       {
         "enable": true,
-        "url": "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml",
-        "include": "",
-        "exclude": "",
-        "push_to": ["full-test"],
-        "skip_cache": true,
-        "task": {
-          "push_to": ["full-test"],
-          "check_alive": true,
-          "ignore_default_exclude": false,
-          "max_rate": 100
-        }
-      },
-      {
-        "enable": true,
-        "url": "https://raw.githubusercontent.com/sunmiao4458/free-proxy-airport/main/output/clash.yaml",
+        "url": "https://raw.githubusercontent.com/Leon406/SubCrawler/main/sub/subs.txt",
         "include": "",
         "exclude": "",
         "push_to": ["full-test"],
