@@ -71,7 +71,7 @@ jobs:
 
               patterns = [
                   ("中国香港", r"香港|港|Hong\s*Kong|\bHK\b|🇭🇰"),
-                  ("中国台湾", r"台湾|台|Taiwan|\bTW\b|🇨🇳"),
+                  ("中国台湾", r"台湾|Taiwan|\bTW\b"),
                   ("日本", r"日本|Japan|\bJP\b|🇯🇵"),
                   ("新加坡", r"新加坡|Singapore|\bSG\b|🇸🇬"),
                   ("美国", r"美国|United\s*States|America|\bUS\b|🇺🇸"),
@@ -79,6 +79,8 @@ jobs:
                   ("英国", r"英国|United\s*Kingdom|\bUK\b|🇬🇧"),
                   ("德国", r"德国|Germany|\bDE\b|🇩🇪"),
                   ("法国", r"法国|France|\bFR\b|🇫🇷"),
+                  ("意大利", r"意大利|Italy|Milano|米兰|\bIT\b|🇮🇹"),
+                  ("荷兰", r"荷兰|Netherlands|Amsterdam|阿姆斯特丹|\bNL\b|🇳🇱"),
                   ("加拿大", r"加拿大|Canada|\bCA\b|🇨🇦"),
                   ("澳大利亚", r"澳大利亚|Australia|\bAU\b|🇦🇺"),
                   ("俄罗斯", r"俄罗斯|Russia|\bRU\b|🇷🇺"),
