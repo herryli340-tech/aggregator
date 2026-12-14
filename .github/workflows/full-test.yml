@@ -135,7 +135,10 @@ jobs:
           now = datetime.now(timezone.utc)
           cutoff = now - timedelta(days=7)
           pool_path = Path("data/last-good/pool.json")
-          pool_data = json.loads(pool_path.read_text(encoding="utf-8")) if pool_path.exists() else {"nodes": {}}
+          try:
+              pool_data = json.loads(pool_path.read_text(encoding="utf-8")) if pool_path.exists() and pool_path.stat().st_size > 0 else {"nodes": {}}
+          except (json.JSONDecodeError, OSError):
+              pool_data = {"nodes": {}}
           pool_nodes = pool_data.get("nodes", {}) if isinstance(pool_data, dict) else {}
           if not isinstance(pool_nodes, dict):
               pool_nodes = {}
