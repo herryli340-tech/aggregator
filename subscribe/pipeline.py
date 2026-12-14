@@ -205,19 +205,45 @@ def check_alive_proxies(
     process = subprocess.Popen([binpath, "-d", workspace, "-f", config_path])
     logger.info(f"clash start success, begin check proxies, group: {group}\tcount: {len(checks)}")
     time.sleep(random.randint(5, 8))
-    params = [
-        [item, clash.EXTERNAL_CONTROLLER, timeout, test_url, delay, False] for item in checks if isinstance(item, dict)
+    targets = [
+        test_url,
+        "https://cp.cloudflare.com/generate_204",
     ]
-    masks = utils.multi_thread_run(func=clash.check, tasks=params, num_threads=num_threads, show_progress=display)
+    rounds = 3
+    required_successes = 2
+    success_counts = [0] * len(checks)
+    for round_index in range(rounds):
+        round_masks = [True] * len(checks)
+        for target in targets:
+            params = [
+                [item, clash.EXTERNAL_CONTROLLER, timeout, target, delay, False]
+                for item in checks
+                if isinstance(item, dict)
+            ]
+            target_masks = utils.multi_thread_run(
+                func=clash.check,
+                tasks=params,
+                num_threads=num_threads,
+                show_progress=display and round_index == 0,
+            )
+            round_masks = [left and right for left, right in zip(round_masks, target_masks)]
+        for index, passed in enumerate(round_masks):
+            if passed:
+                success_counts[index] += 1
+        logger.info(
+            f"strict liveness round finished, group: {group}\tround: {round_index + 1}/{rounds}"
+            f"\tpassed: {sum(round_masks)}/{len(checks)}"
+        )
     try:
         process.terminate()
     except Exception:
         logger.error(f"terminate clash process error, group: {group}")
 
-    availables = [checks[i] for i in range(len(checks)) if masks[i]]
+    availables = [checks[i] for i in range(len(checks)) if success_counts[i] >= required_successes]
     nochecks.extend(availables)
     logger.info(
-        f"proxies check finished, total: {len(checks)}, alive: {len(availables)}, dead: {len(checks) - len(availables)}"
+        f"proxies strict check finished, total: {len(checks)}, alive: {len(availables)}, "
+        f"dead: {len(checks) - len(availables)}, required: {required_successes}/{rounds}, targets: {len(targets)}"
     )
     return nochecks
 

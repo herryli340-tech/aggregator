@@ -47,8 +47,8 @@ jobs:
           python -u subscribe/process.py \
             --server subscribe/examples/config.full-test.json \
             --overwrite \
-            --num 48 \
-            --timeout 7000 \
+            --num 32 \
+            --timeout 5000 \
             --url https://www.gstatic.com/generate_204
 
       - name: Build statistics
@@ -119,6 +119,32 @@ jobs:
               if region_of(proxy) != "中国香港"
               and str(proxy.get("type", "")).lower() not in {"anytls", "mieru"}
           ]
+
+          def endpoint_of(proxy):
+              return (
+                  str(proxy.get("server", "")).strip().lower(),
+                  int(proxy.get("port", 0) or 0),
+              )
+
+          protocol_priority = {"vless": 0, "trojan": 1, "ss": 2, "ssr": 3, "hysteria2": 4}
+          proxies.sort(key=lambda proxy: protocol_priority.get(str(proxy.get("type", "")).lower(), 99))
+          unique = []
+          endpoints = set()
+          for proxy in proxies:
+              endpoint = endpoint_of(proxy)
+              if not endpoint[0] or not endpoint[1] or endpoint in endpoints:
+                  continue
+              endpoints.add(endpoint)
+              unique.append(proxy)
+          proxies = unique[:30]
+          result["quality_policy"] = {
+              "rounds": 3,
+              "required_successes": 2,
+              "targets": ["Google 204", "Cloudflare 204"],
+              "max_delay_ms": 3000,
+              "max_nodes": 30,
+              "endpoint_deduplication": True,
+          }
 
           if not proxies:
               fallback = Path("data/last-good/clash.yaml")
@@ -232,13 +258,24 @@ jobs:
           old = json.loads(current.read_text(encoding="utf-8")) if current.exists() else {}
           old_total = int(old.get("total", 0))
           new_total = int(candidate.get("total", 0))
+          quality = candidate.get("quality_policy", {}) or {}
           safe = (
-              new_total > 0
+              new_total >= 5
+              and new_total <= 30
               and int(candidate.get("hong_kong_excluded", 0)) >= 0
               and not bool(candidate.get("fallback_used", False))
+              and int(quality.get("rounds", 0)) == 3
+              and int(quality.get("required_successes", 0)) >= 2
+              and int(quality.get("max_delay_ms", 999999)) <= 3000
           )
-          improved = new_total > old_total
-          decision = {"old_total": old_total, "new_total": new_total, "safe": safe, "improved": improved}
+          improved = safe and new_total >= old_total
+          decision = {
+              "old_total": old_total,
+              "new_total": new_total,
+              "safe": safe,
+              "improved": improved,
+              "policy": "strict-quality-not-quantity",
+          }
           Path("data/full-test/publish-decision.json").write_text(
               json.dumps(decision, ensure_ascii=False, indent=2), encoding="utf-8"
           )
@@ -248,7 +285,7 @@ jobs:
           PY
 
           if [ ! -f data/full-test/SHOULD_PUBLISH ]; then
-            echo "Candidate is not a non-empty improvement; keeping last-good subscription."
+            echo "Candidate did not pass strict quality policy; keeping last-good subscription."
             exit 0
           fi
 
