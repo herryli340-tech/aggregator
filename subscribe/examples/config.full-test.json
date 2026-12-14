@@ -51,7 +51,16 @@
       "enable": false,
       "users": {}
     },
-    "repositories": [],
+    "repositories": [
+      {
+        "enable": true,
+        "username": "trm8g466d4-source",
+        "repo": "v2ray-sub",
+        "commits": 3,
+        "exclude": "",
+        "push_to": ["full-test"]
+      }
+    ],
     "pages": [],
     "scripts": []
   },

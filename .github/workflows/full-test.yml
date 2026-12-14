@@ -31,9 +31,17 @@ jobs:
       - name: Install dependencies
         run: pip3 install -r requirements.txt
 
-      - name: Run full mode test
+      - name: Restore last good subscription
         run: |
-          mkdir -p data/full-test
+          mkdir -p data/full-test data/last-good
+          git fetch origin subscription:refs/remotes/origin/subscription || true
+          for file in clash.yaml clash-mobile.yaml stats.json pool.json; do
+            git show "origin/subscription:$file" > "data/last-good/$file" 2>/dev/null || true
+          done
+
+      - name: Run full mode test
+        continue-on-error: true
+        run: |
           python -u subscribe/process.py \
             --server subscribe/examples/config.full-test.json \
             --overwrite \
@@ -55,48 +63,70 @@ jobs:
           path = Path("data/full-test/clash.yaml")
           result = {
               "file_exists": path.exists(),
+              "total_before_region_filter": 0,
               "total": 0,
               "protocols": {},
               "regions": {},
-              "non_hong_kong": 0,
+              "hong_kong_excluded": 0,
+              "fallback_used": False,
           }
 
+          patterns = [
+              ("中国香港", r"香港|港|Hong\s*Kong|\bHK\b|🇭🇰"),
+              ("中国台湾", r"台湾|Taiwan|\bTW\b"),
+              ("日本", r"日本|Japan|\bJP\b|🇯🇵"),
+              ("新加坡", r"新加坡|Singapore|\bSG\b|🇸🇬"),
+              ("美国", r"美国|United\s*States|America|\bUS\b|🇺🇸"),
+              ("韩国", r"韩国|Korea|\bKR\b|🇰🇷"),
+              ("英国", r"英国|United\s*Kingdom|\bUK\b|🇬🇧"),
+              ("德国", r"德国|Germany|\bDE\b|🇩🇪"),
+              ("法国", r"法国|France|\bFR\b|🇫🇷"),
+              ("意大利", r"意大利|Italy|Milano|米兰|\bIT\b|🇮🇹"),
+              ("荷兰", r"荷兰|Netherlands|Amsterdam|阿姆斯特丹|\bNL\b|🇳🇱"),
+              ("加拿大", r"加拿大|Canada|\bCA\b|🇨🇦"),
+              ("澳大利亚", r"澳大利亚|Australia|\bAU\b|🇦🇺"),
+              ("俄罗斯", r"俄罗斯|Russia|\bRU\b|🇷🇺"),
+              ("印度", r"印度|India|\bIN\b|🇮🇳"),
+          ]
+
+          def region_of(proxy):
+              name = str(proxy.get("name", ""))
+              for label, pattern in patterns:
+                  if re.search(pattern, name, flags=re.I):
+                      return label
+              return "其他/未知"
+
+          proxies = []
           if path.exists():
               data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
               proxies = data.get("proxies", []) or []
-              result["total"] = len(proxies)
-              result["protocols"] = dict(sorted(collections.Counter(
-                  str(proxy.get("type", "unknown")).lower() for proxy in proxies
-              ).items()))
+          result["total_before_region_filter"] = len(proxies)
+          result["hong_kong_excluded"] = sum(region_of(proxy) == "中国香港" for proxy in proxies)
+          proxies = [proxy for proxy in proxies if region_of(proxy) != "中国香港"]
 
-              patterns = [
-                  ("中国香港", r"香港|港|Hong\s*Kong|\bHK\b|🇭🇰"),
-                  ("中国台湾", r"台湾|Taiwan|\bTW\b"),
-                  ("日本", r"日本|Japan|\bJP\b|🇯🇵"),
-                  ("新加坡", r"新加坡|Singapore|\bSG\b|🇸🇬"),
-                  ("美国", r"美国|United\s*States|America|\bUS\b|🇺🇸"),
-                  ("韩国", r"韩国|Korea|\bKR\b|🇰🇷"),
-                  ("英国", r"英国|United\s*Kingdom|\bUK\b|🇬🇧"),
-                  ("德国", r"德国|Germany|\bDE\b|🇩🇪"),
-                  ("法国", r"法国|France|\bFR\b|🇫🇷"),
-                  ("意大利", r"意大利|Italy|Milano|米兰|\bIT\b|🇮🇹"),
-                  ("荷兰", r"荷兰|Netherlands|Amsterdam|阿姆斯特丹|\bNL\b|🇳🇱"),
-                  ("加拿大", r"加拿大|Canada|\bCA\b|🇨🇦"),
-                  ("澳大利亚", r"澳大利亚|Australia|\bAU\b|🇦🇺"),
-                  ("俄罗斯", r"俄罗斯|Russia|\bRU\b|🇷🇺"),
-                  ("印度", r"印度|India|\bIN\b|🇮🇳"),
-              ]
-              regions = collections.Counter()
-              for proxy in proxies:
-                  name = str(proxy.get("name", ""))
-                  region = "其他/未知"
-                  for label, pattern in patterns:
-                      if re.search(pattern, name, flags=re.I):
-                          region = label
-                          break
-                  regions[region] += 1
-              result["regions"] = dict(regions.most_common())
-              result["non_hong_kong"] = result["total"] - regions.get("中国香港", 0)
+          if not proxies:
+              fallback = Path("data/last-good/clash.yaml")
+              if fallback.exists():
+                  data = yaml.safe_load(fallback.read_text(encoding="utf-8")) or {}
+                  proxies = data.get("proxies", []) or []
+                  proxies = [proxy for proxy in proxies if region_of(proxy) != "中国香港"]
+                  result["fallback_used"] = bool(proxies)
+
+          if not proxies:
+              raise SystemExit("No non-Hong Kong proxies found and no last-good subscription available")
+
+          path.parent.mkdir(parents=True, exist_ok=True)
+          path.write_text(
+              yaml.safe_dump({"proxies": proxies}, allow_unicode=True, sort_keys=False),
+              encoding="utf-8",
+          )
+          result["file_exists"] = True
+          result["total"] = len(proxies)
+          result["protocols"] = dict(sorted(collections.Counter(
+              str(proxy.get("type", "unknown")).lower() for proxy in proxies
+          ).items()))
+          regions = collections.Counter(region_of(proxy) for proxy in proxies)
+          result["regions"] = dict(regions.most_common())
 
           output = Path("data/full-test/stats.json")
           output.parent.mkdir(parents=True, exist_ok=True)
@@ -105,7 +135,6 @@ jobs:
           PY
 
       - name: Build mobile configuration
-        if: success()
         run: |
           python - <<'PY'
           from pathlib import Path
@@ -159,22 +188,15 @@ jobs:
           )
           PY
 
-      - name: Publish non-Hong Kong subscription
-        if: success()
+      - name: Stage candidate subscription
         run: |
           mkdir -p publish
           cp data/full-test/clash.yaml publish/clash.yaml
           cp data/full-test/clash-mobile.yaml publish/clash-mobile.yaml
           cp data/full-test/stats.json publish/stats.json
-          cd publish
-          git init -q
-          git checkout -q -b subscription
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add .
-          git commit -q -m "Replace subscription with full mode nodes"
-          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
-          git push --force origin subscription
+          if [ -f data/last-good/pool.json ]; then
+            cp data/last-good/pool.json publish/pool.json
+          fi
 
       - name: Upload test result
         if: always()
