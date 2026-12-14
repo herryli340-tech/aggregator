@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   TZ: Asia/Shanghai
@@ -104,6 +104,78 @@ jobs:
           print(json.dumps(result, ensure_ascii=False, indent=2))
           PY
 
+      - name: Build mobile configuration
+        if: success()
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          import yaml
+
+          source = Path("data/full-test/clash.yaml")
+          output = Path("data/full-test/clash-mobile.yaml")
+          data = yaml.safe_load(source.read_text(encoding="utf-8")) or {}
+          proxies = data.get("proxies", []) or []
+          if not proxies:
+              raise SystemExit("No live proxies found")
+
+          names = [proxy["name"] for proxy in proxies]
+          config = {
+              "mixed-port": 7890,
+              "allow-lan": False,
+              "mode": "rule",
+              "log-level": "warning",
+              "ipv6": False,
+              "proxies": proxies,
+              "proxy-groups": [
+                  {
+                      "name": "节点选择",
+                      "type": "select",
+                      "proxies": ["自动选择", "手动选择", "DIRECT"],
+                  },
+                  {
+                      "name": "自动选择",
+                      "type": "url-test",
+                      "proxies": names,
+                      "url": "https://www.gstatic.com/generate_204",
+                      "interval": 600,
+                      "tolerance": 150,
+                      "lazy": True,
+                  },
+                  {
+                      "name": "手动选择",
+                      "type": "select",
+                      "proxies": names,
+                  },
+              ],
+              "rules": [
+                  "GEOIP,CN,DIRECT",
+                  "MATCH,节点选择",
+              ],
+          }
+          output.write_text(
+              yaml.safe_dump(config, allow_unicode=True, sort_keys=False),
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Publish non-Hong Kong subscription
+        if: success()
+        run: |
+          mkdir -p publish
+          cp data/full-test/clash.yaml publish/clash.yaml
+          cp data/full-test/clash-mobile.yaml publish/clash-mobile.yaml
+          cp data/full-test/stats.json publish/stats.json
+          cd publish
+          git init -q
+          git checkout -q -b subscription
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -q -m "Replace subscription with full mode nodes"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git push --force origin subscription
+
       - name: Upload test result
         if: always()
         uses: actions/upload-artifact@v4
@@ -111,6 +183,7 @@ jobs:
           name: full-mode-test-${{ github.run_number }}
           path: |
             data/full-test/clash.yaml
+            data/full-test/clash-mobile.yaml
             data/full-test/stats.json
           if-no-files-found: warn
           retention-days: 7

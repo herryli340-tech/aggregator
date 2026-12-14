@@ -1,5 +1,7 @@
 name: Update Clash Subscription
 
+# Superseded by full-test.yml. Kept for manual fallback only.
+
 on:
   workflow_dispatch:
     inputs:
