@@ -1,0 +1,114 @@
+name: Full Mode Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TZ: Asia/Shanghai
+  GH_TOKEN: ${{ github.token }}
+  LOCAL_BASEDIR: ${{ github.workspace }}
+  ENABLE_SPECIAL_PROTOCOLS: "true"
+
+jobs:
+  full-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+          architecture: "x64"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip3 install -r requirements.txt
+
+      - name: Run full mode test
+        run: |
+          mkdir -p data/full-test
+          python -u subscribe/process.py \
+            --server subscribe/examples/config.full-test.json \
+            --overwrite \
+            --num 32 \
+            --timeout 5000 \
+            --url https://www.gstatic.com/generate_204
+
+      - name: Build statistics
+        if: always()
+        run: |
+          python - <<'PY'
+          import collections
+          import json
+          import re
+          from pathlib import Path
+
+          import yaml
+
+          path = Path("data/full-test/clash.yaml")
+          result = {
+              "file_exists": path.exists(),
+              "total": 0,
+              "protocols": {},
+              "regions": {},
+              "non_hong_kong": 0,
+          }
+
+          if path.exists():
+              data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+              proxies = data.get("proxies", []) or []
+              result["total"] = len(proxies)
+              result["protocols"] = dict(sorted(collections.Counter(
+                  str(proxy.get("type", "unknown")).lower() for proxy in proxies
+              ).items()))
+
+              patterns = [
+                  ("中国香港", r"香港|港|Hong\s*Kong|\bHK\b|🇭🇰"),
+                  ("中国台湾", r"台湾|台|Taiwan|\bTW\b|🇨🇳"),
+                  ("日本", r"日本|Japan|\bJP\b|🇯🇵"),
+                  ("新加坡", r"新加坡|Singapore|\bSG\b|🇸🇬"),
+                  ("美国", r"美国|United\s*States|America|\bUS\b|🇺🇸"),
+                  ("韩国", r"韩国|Korea|\bKR\b|🇰🇷"),
+                  ("英国", r"英国|United\s*Kingdom|\bUK\b|🇬🇧"),
+                  ("德国", r"德国|Germany|\bDE\b|🇩🇪"),
+                  ("法国", r"法国|France|\bFR\b|🇫🇷"),
+                  ("加拿大", r"加拿大|Canada|\bCA\b|🇨🇦"),
+                  ("澳大利亚", r"澳大利亚|Australia|\bAU\b|🇦🇺"),
+                  ("俄罗斯", r"俄罗斯|Russia|\bRU\b|🇷🇺"),
+                  ("印度", r"印度|India|\bIN\b|🇮🇳"),
+              ]
+              regions = collections.Counter()
+              for proxy in proxies:
+                  name = str(proxy.get("name", ""))
+                  region = "其他/未知"
+                  for label, pattern in patterns:
+                      if re.search(pattern, name, flags=re.I):
+                          region = label
+                          break
+                  regions[region] += 1
+              result["regions"] = dict(regions.most_common())
+              result["non_hong_kong"] = result["total"] - regions.get("中国香港", 0)
+
+          output = Path("data/full-test/stats.json")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          output.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+          print(json.dumps(result, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload test result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-mode-test-${{ github.run_number }}
+          path: |
+            data/full-test/clash.yaml
+            data/full-test/stats.json
+          if-no-files-found: warn
+          retention-days: 7

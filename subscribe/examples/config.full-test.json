@@ -1,0 +1,84 @@
+{
+  "sites": [],
+  "delay": 5000,
+  "crawl": {
+    "enable": true,
+    "exclude": "",
+    "max_fails": 1,
+    "include_nodes": true,
+    "persist": {
+      "subscribe": "",
+      "nodes": ""
+    },
+    "task": {
+      "push_to": ["full-test-clash"],
+      "check_alive": true,
+      "ignore_default_exclude": false,
+      "max_rate": 100
+    },
+    "telegram": {
+      "enable": false,
+      "pages": 1,
+      "exclude": "",
+      "channels": {}
+    },
+    "google": {
+      "enable": false,
+      "exclude": "",
+      "limit": 100,
+      "days": 7,
+      "exclude_sites": [],
+      "push_to": []
+    },
+    "yandex": {
+      "enable": false,
+      "exclude": "",
+      "days": 3,
+      "pages": 5,
+      "exclude_sites": [],
+      "push_to": []
+    },
+    "github": {
+      "enable": true,
+      "pages": 1,
+      "push_to": ["full-test-clash"],
+      "exclude": "",
+      "exclude_repos": [
+        "herryli340-tech/aggregator"
+      ]
+    },
+    "twitter": {
+      "enable": false,
+      "users": {}
+    },
+    "repositories": [],
+    "pages": [],
+    "scripts": []
+  },
+  "groups": {
+    "full-test": {
+      "emoji": true,
+      "list_only": true,
+      "targets": {
+        "clash": "full-test-clash"
+      },
+      "regularize": {
+        "enable": false,
+        "locate": true,
+        "residential": false,
+        "digits": 2
+      }
+    }
+  },
+  "storage": {
+    "engine": "local",
+    "base": "",
+    "domain": "",
+    "items": {
+      "full-test-clash": {
+        "folder_id": "data/full-test",
+        "file_id": "clash.yaml"
+      }
+    }
+  }
+}
