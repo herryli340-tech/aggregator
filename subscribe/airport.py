@@ -486,50 +486,80 @@ class AirPort:
         else:
             only_gmail = True if rr.whitelist and rr.verify else False
 
-            try:
-                mailbox = mailtm.create_instance(only_gmail=only_gmail)
-                account = mailbox.get_account()
-                if not account:
-                    logger.error(f"cannot create temporary email account, site: {self.ref}")
-                    return "", ""
+            mailboxes = mailtm.create_instances(only_gmail=only_gmail, limit=5)
+            for index, mailbox in enumerate(mailboxes, start=1):
+                account = None
+                provider = mailbox.__class__.__name__
+                try:
+                    logger.info(
+                        f"try temporary email provider, site: {self.ref}, provider: {provider}, "
+                        f"attempt: {index}/{len(mailboxes)}"
+                    )
+                    account = mailbox.get_account()
+                    if not account:
+                        logger.warning(
+                            f"temporary email account creation failed, site: {self.ref}, provider: {provider}"
+                        )
+                        continue
 
-                message = None
-                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+                    message = None
+                    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
                     starttime = time.time()
                     try:
-                        future = executor.submit(mailbox.monitor_account, account, 120, random.randint(1, 3))
+                        future = executor.submit(mailbox.monitor_account, account, 60, random.randint(1, 3))
                         success = self.sen_email_verify(email=account.address, retry=3)
                         if not success:
-                            executor.shutdown(wait=False)
-                            return "", ""
-                        message = future.result(timeout=120)
+                            future.cancel()
+                            logger.warning(
+                                f"email verification request rejected, site: {self.ref}, provider: {provider}"
+                            )
+                            continue
+
+                        message = future.result(timeout=65)
                         logger.debug(
-                            f"email has been received, domain: {self.ref}\tcost: {int(time.time()- starttime)}s"
+                            f"email has been received, domain: {self.ref}, provider: {provider}, "
+                            f"cost: {int(time.time() - starttime)}s"
                         )
                     except concurrent.futures.TimeoutError:
-                        logger.error(
-                            f"receiving mail timeout, site: {self.ref}, address: {mailbox.api_address}, email: {account.address}"
+                        logger.warning(
+                            f"receiving mail timeout, site: {self.ref}, provider: {provider}, "
+                            f"address: {mailbox.api_address}, email: {account.address}"
                         )
+                    finally:
+                        executor.shutdown(wait=False, cancel_futures=True)
 
-                if not message:
-                    return "", ""
+                    if not message:
+                        continue
 
-                # 如果标准正则无法提取验证码则直接匹配数字
-                mask = mailbox.extract_mask(message.text) or mailbox.extract_mask(message.text, r"[：\s]+([0-9]{6})")
-                mailbox.delete_account(account=account)
-                if not mask:
-                    logger.error(f"cannot fetch mask, url: {self.ref}, message: {message.text}")
-                    return "", ""
+                    # 如果标准正则无法提取验证码则直接匹配数字
+                    mask = mailbox.extract_mask(message.text) or mailbox.extract_mask(
+                        message.text, r"[：\s]+([0-9]{6})"
+                    )
+                    if not mask:
+                        logger.warning(f"cannot fetch mask, site: {self.ref}, provider: {provider}")
+                        continue
 
-                return self.register(
-                    email=account.address,
-                    password=account.password,
-                    email_code=mask,
-                    invite_code=invite_code,
-                    retry=retry,
-                )
-            except:
-                return "", ""
+                    cookies, auth = self.register(
+                        email=account.address,
+                        password=account.password,
+                        email_code=mask,
+                        invite_code=invite_code,
+                        retry=retry,
+                    )
+                    if cookies or auth or self.nodes.subscribe_list():
+                        logger.info(f"temporary email provider succeeded, site: {self.ref}, provider: {provider}")
+                        return cookies, auth
+                except Exception as error:
+                    logger.warning(
+                        f"temporary email provider failed, site: {self.ref}, provider: {provider}, "
+                        f"error: {type(error).__name__}"
+                    )
+                finally:
+                    if account:
+                        mailbox.delete_account(account=account)
+
+            logger.error(f"all temporary email providers failed, site: {self.ref}")
+            return "", ""
 
     def _fetch_text(self, url: str, retry: int) -> str:
         url = utils.trim(url)

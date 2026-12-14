@@ -29,7 +29,7 @@ env:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout
@@ -68,7 +68,7 @@ jobs:
             --easygoing \
             --overwrite \
             --targets clash \
-            --num 32 \
+            --num 16 \
             --pages 3 \
             --delay 5000
 
@@ -82,14 +82,14 @@ jobs:
               --easygoing \
               --overwrite \
               --targets clash \
-              --num 32 \
+              --num 16 \
               --pages 3 \
               --delay 5000
           else
             python -u subscribe/collect.py \
               --refresh \
               --targets clash \
-              --num 32 \
+              --num 16 \
               --delay 5000
           fi
 

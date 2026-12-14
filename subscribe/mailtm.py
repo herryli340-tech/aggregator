@@ -777,12 +777,14 @@ class Emailnator(TemporaryMail):
         return True
 
 
-def create_instance(only_gmail: bool = False) -> TemporaryMail:
+def create_instances(only_gmail: bool = False, limit: int = 5) -> list[TemporaryMail]:
     if only_gmail:
-        return Emailnator(onlygmail=True)
+        return [Emailnator(onlygmail=True)]
 
-    num = random.randint(0, 1)
-    if num == 1:
-        return MailTM()
-    else:
-        return MOAKT()
+    providers = [MailTM(), SnapMail(), LinShiEmail(), MOAKT(), RootSh()]
+    random.shuffle(providers)
+    return providers[: max(1, min(limit, len(providers)))]
+
+
+def create_instance(only_gmail: bool = False) -> TemporaryMail:
+    return create_instances(only_gmail=only_gmail, limit=1)[0]
