@@ -93,11 +93,69 @@ jobs:
               --delay 5000
           fi
 
+      - name: Build mobile Clash configuration
+        run: |
+          python - <<'PY'
+          import yaml
+          from pathlib import Path
+
+          source = Path("data/clash.yaml")
+          output = Path("data/clash-mobile.yaml")
+          data = yaml.safe_load(source.read_text(encoding="utf-8")) or {}
+          proxies = [p for p in data.get("proxies", []) if p.get("type") != "anytls"]
+          if not proxies:
+              raise SystemExit("No mobile-compatible proxies found")
+
+          names = [p["name"] for p in proxies]
+          config = {
+              "mixed-port": 7890,
+              "allow-lan": False,
+              "mode": "rule",
+              "log-level": "warning",
+              "ipv6": False,
+              "proxies": proxies,
+              "proxy-groups": [
+                  {
+                      "name": "节点选择",
+                      "type": "select",
+                      "proxies": ["自动选择", "手动选择", "DIRECT"],
+                  },
+                  {
+                      "name": "自动选择",
+                      "type": "url-test",
+                      "proxies": names,
+                      "url": "https://www.gstatic.com/generate_204",
+                      "interval": 600,
+                      "tolerance": 150,
+                      "lazy": True,
+                  },
+                  {
+                      "name": "手动选择",
+                      "type": "select",
+                      "proxies": names,
+                  },
+              ],
+              "rules": [
+                  "GEOIP,CN,DIRECT",
+                  "MATCH,节点选择",
+              ],
+          }
+          output.write_text(
+              yaml.safe_dump(config, allow_unicode=True, sort_keys=False), encoding="utf-8"
+          )
+          print(f"Mobile-compatible proxies: {len(proxies)}")
+          print(f"Mobile config size: {output.stat().st_size} bytes")
+          PY
+
       - name: Validate output
         run: |
           test -s data/clash.yaml
+          test -s data/clash-mobile.yaml
           grep -q '^proxies:' data/clash.yaml
+          grep -q '^proxy-groups:' data/clash-mobile.yaml
+          grep -q '^rules:' data/clash-mobile.yaml
           echo "Clash YAML size: $(wc -c < data/clash.yaml) bytes"
+          echo "Mobile YAML size: $(wc -c < data/clash-mobile.yaml) bytes"
           echo "Saved subscriptions: $(grep -cve '^$' data/subscribes.txt 2>/dev/null || true)"
 
       - name: Publish subscription branch
@@ -105,6 +163,7 @@ jobs:
           rm -rf publish
           mkdir publish
           cp data/clash.yaml publish/clash.yaml
+          cp data/clash-mobile.yaml publish/clash-mobile.yaml
           for file in subscribes.txt domains.txt valid-domains.txt; do
             if [ -s "data/$file" ]; then
               cp "data/$file" "publish/$file"
