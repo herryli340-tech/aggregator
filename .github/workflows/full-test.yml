@@ -198,6 +198,7 @@ jobs:
               )
               updated_pool = dict(ranked_pool[:500])
 
+          protocol_priority = {"vless": 0, "trojan": 1, "ss": 2, "ssr": 3, "hysteria2": 4}
           mature = []
           exploration = []
           for key, entry in updated_pool.items():
