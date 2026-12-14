@@ -64,6 +64,11 @@ jobs:
 
           import yaml
 
+          def str_constructor(loader, node):
+              return str(loader.construct_scalar(node))
+
+          yaml.SafeLoader.add_constructor("str", str_constructor)
+
           path = Path("data/full-test/clash.yaml")
           result = {
               "file_exists": path.exists(),
@@ -310,6 +315,11 @@ jobs:
           from pathlib import Path
 
           import yaml
+
+          def str_constructor(loader, node):
+              return str(loader.construct_scalar(node))
+
+          yaml.SafeLoader.add_constructor("str", str_constructor)
 
           source = Path("data/full-test/clash.yaml")
           output = Path("data/full-test/clash-mobile.yaml")
