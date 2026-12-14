@@ -66,10 +66,11 @@ jobs:
           python -u subscribe/collect.py \
             --skip-captcha \
             --easygoing \
+            --overwrite \
             --targets clash \
             --num 32 \
-            --pages 1 \
-            --delay 3500
+            --pages 3 \
+            --delay 5000
 
       - name: Refresh existing subscriptions
         if: ${{ inputs.mode == 'refresh' }}
@@ -79,16 +80,17 @@ jobs:
             python -u subscribe/collect.py \
               --skip-captcha \
               --easygoing \
+              --overwrite \
               --targets clash \
               --num 32 \
-              --pages 1 \
-              --delay 3500
+              --pages 3 \
+              --delay 5000
           else
             python -u subscribe/collect.py \
               --refresh \
               --targets clash \
               --num 32 \
-              --delay 3500
+              --delay 5000
           fi
 
       - name: Validate output
