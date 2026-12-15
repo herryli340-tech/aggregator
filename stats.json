@@ -1,0 +1,57 @@
+{
+  "file_exists": true,
+  "total_before_region_filter": 240,
+  "total": 30,
+  "protocols": {
+    "hysteria2": 2,
+    "ss": 13,
+    "vless": 15
+  },
+  "regions": {
+    "其他/未知": 12,
+    "荷兰": 5,
+    "英国": 3,
+    "德国": 2,
+    "法国": 2,
+    "日本": 2,
+    "美国": 2,
+    "意大利": 1,
+    "韩国": 1
+  },
+  "hong_kong_excluded": 6,
+  "special_protocols_excluded": 12,
+  "fallback_used": false,
+  "sources": [
+    "github-code-search",
+    "Barabama/FreeNodes",
+    "0xRadikal/Free-v2ray-Configs",
+    "Leon406/SubCrawler",
+    "Pawdroid/Free-servers",
+    "VPN-Subcription-Links/ClashX-V2Ray-TopFreeProxy",
+    "Au1rxx/free-vpn-subscriptions"
+  ],
+  "pool": {
+    "size": 361,
+    "mature": 120,
+    "exploration": 112,
+    "selected": 30,
+    "cooldown": 0,
+    "window_days": 7
+  },
+  "quality_policy": {
+    "rounds": 3,
+    "required_successes": 2,
+    "targets": [
+      "Google 204",
+      "Cloudflare 204"
+    ],
+    "max_delay_ms": 3000,
+    "max_nodes": 30,
+    "endpoint_deduplication": true,
+    "rolling_pool_days": 7,
+    "minimum_history_checks": 2,
+    "minimum_history_success_rate": 0.6,
+    "cooldown_after_failures": 3,
+    "exploration_ratio": 0.2
+  }
+}
