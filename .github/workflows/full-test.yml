@@ -3,7 +3,7 @@ name: Full Mode Test
 on:
   workflow_dispatch:
   schedule:
-    - cron: "17 4 * * *"
+    - cron: "30 3 * * *"
 
 permissions:
   contents: write
